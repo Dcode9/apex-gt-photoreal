@@ -6,7 +6,7 @@
 <title>APEX GT — Photorealistic 3D Driving Simulator</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
 <script type="importmap">
 {
   "imports": {
@@ -16,15 +16,15 @@
 }
 </script>
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 
   html, body {
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: #07090d;
+    background: #06080c;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    color: #f3f6fb;
+    color: #f8fafc;
     touch-action: none;
   }
 
@@ -36,376 +36,360 @@
     z-index: 1;
   }
 
+  #speed-vignette {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 56%, rgba(3,6,14,0.82) 100%);
+    opacity: 0;
+    transition: opacity 0.1s linear;
+  }
+
   /* Loading Screen */
   #loading-screen {
     position: fixed;
     inset: 0;
     z-index: 100;
-    background: radial-gradient(circle at 50% 42%, #181c26 0%, #07090d 72%);
+    background: radial-gradient(circle at 50% 42%, #151922 0%, #06080c 72%);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 16px;
-    transition: opacity 0.55s ease, visibility 0.55s ease;
+    gap: 14px;
+    transition: opacity 0.45s ease, visibility 0.45s ease;
   }
-
-  #loading-screen.done {
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-  }
-
-  .load-logo {
-    font-size: 28px;
-    font-weight: 800;
-    letter-spacing: 0.24em;
-    color: #fff;
-  }
-
+  #loading-screen.done { opacity: 0; visibility: hidden; pointer-events: none; }
+  .load-logo { font-size: 26px; font-weight: 900; letter-spacing: 0.24em; color: #fff; }
   .load-logo span { color: #ef4444; }
-
-  .load-sub {
-    font-size: 12px;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.5);
-  }
-
-  .load-bar-track {
-    width: 240px;
-    height: 3px;
-    background: rgba(255, 255, 255, 0.12);
-    border-radius: 99px;
-    overflow: hidden;
-  }
-
-  .load-bar-fill {
-    width: 18%;
-    height: 100%;
-    background: linear-gradient(90deg, #ef4444, #f97316);
-    border-radius: 99px;
-    transition: width 0.25s ease;
-  }
-
-  /* HUD Layer */
-  #hud {
-    position: fixed;
-    inset: 0;
-    z-index: 10;
-    pointer-events: none;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding: 14px 18px;
-  }
+  .load-sub { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255,255,255,0.5); }
+  .load-bar-track { width: 220px; height: 3px; background: rgba(255,255,255,0.12); border-radius: 99px; overflow: hidden; }
+  .load-bar-fill { width: 15%; height: 100%; background: linear-gradient(90deg, #ef4444, #f97316); transition: width 0.2s ease; }
 
   .glass {
-    background: rgba(10, 13, 20, 0.62);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border: 1px solid rgba(255, 255, 255, 0.11);
-    box-shadow: 0 10px 34px rgba(0, 0, 0, 0.48);
+    background: rgba(9, 12, 18, 0.54);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.38);
   }
 
-  .top-row {
+  /* Slim Top Bar — Never wraps, clears top-left viewer close button */
+  #top-bar {
+    position: fixed;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    width: 100%;
-  }
-
-  /* Minimap */
-  .minimap-card {
-    border-radius: 14px;
-    padding: 8px;
-    width: 152px;
-    height: 152px;
-    position: relative;
-    pointer-events: auto;
-    flex-shrink: 0;
-  }
-
-  .minimap-label {
-    position: absolute;
-    top: 8px;
-    left: 10px;
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.52);
-  }
-
-  #minimap-canvas { width: 100%; height: 100%; display: block; }
-
-  /* Toolbar */
-  .toolbar {
-    border-radius: 999px;
-    padding: 6px 10px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    pointer-events: auto;
-    flex-wrap: wrap;
-    justify-content: center;
-    max-width: 720px;
-  }
-
-  .brand-badge {
-    font-weight: 800;
-    font-size: 12px;
-    letter-spacing: 0.14em;
-    color: #fff;
-    padding: 4px 10px;
-    border-right: 1px solid rgba(255, 255, 255, 0.14);
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .brand-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #ef4444;
-    box-shadow: 0 0 8px #ef4444;
-  }
-
-  .tool-btn {
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: #e5e9f2;
-    font-family: inherit;
-    font-size: 11px;
-    font-weight: 600;
-    padding: 6px 10px;
-    border-radius: 999px;
-    cursor: pointer;
-    transition: all 0.15s ease;
-    display: inline-flex;
     align-items: center;
     gap: 5px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    pointer-events: auto;
     white-space: nowrap;
   }
 
-  .tool-btn:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.28); }
-  .tool-btn.active { background: rgba(239, 68, 68, 0.28); border-color: rgba(239, 68, 68, 0.72); color: #fff; }
+  .tb-btn {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: #f1f5f9;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+    letter-spacing: 0.02em;
+  }
+  .tb-btn:hover { background: rgba(255,255,255,0.18); }
+  .tb-btn.active { background: rgba(239,68,68,0.34); border-color: rgba(248,113,113,0.75); color: #fff; }
 
-  /* Telemetry Card */
-  .telemetry-card {
-    border-radius: 14px;
-    padding: 10px 14px;
-    min-width: 196px;
-    pointer-events: auto;
+  /* Compact Lap & Minimap in Top-Right (keeps Top-Left completely clear!) */
+  #top-right {
+    position: fixed;
+    top: 10px;
+    right: 12px;
+    z-index: 18;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    pointer-events: none;
+  }
+
+  .lap-pill {
+    border-radius: 12px;
+    padding: 6px 10px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    flex-shrink: 0;
+    gap: 2px;
+    text-align: right;
   }
+  .lap-pill-top { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: rgba(255,255,255,0.58); text-transform: uppercase; }
+  .lap-pill-time { font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 800; color: #fff; }
+  .lap-pill-best { font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; color: #34d399; }
 
-  .lap-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-  .lap-title { font-size: 10px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: rgba(255, 255, 255, 0.5); }
-  .lap-value { font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 700; color: #fff; }
-  .lap-value.best { color: #34d399; font-size: 12px; }
-
-  .surface-badge {
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    padding: 2px 7px;
-    border-radius: 5px;
-    background: rgba(52, 211, 153, 0.16);
-    color: #6ee7b7;
-    border: 1px solid rgba(52, 211, 153, 0.3);
+  .minimap-box {
+    width: 88px;
+    height: 88px;
+    border-radius: 12px;
+    padding: 4px;
   }
-  .surface-badge.wet { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.4); }
-  .surface-badge.offroad { background: rgba(251, 191, 36, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.4); }
+  #minimap-canvas { width: 100%; height: 100%; display: block; }
 
   /* Center Notifications */
-  .center-overlay {
+  #center-alerts {
     position: fixed;
+    top: 52px;
     left: 50%;
-    top: 86px;
     transform: translateX(-50%);
-    z-index: 12;
+    z-index: 19;
     pointer-events: none;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
   }
 
   #drift-banner {
     opacity: 0;
-    transform: translateY(-6px) scale(0.95);
-    transition: opacity 0.18s ease, transform 0.18s ease;
-    padding: 6px 16px;
+    transform: translateY(-4px);
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    padding: 4px 14px;
     border-radius: 999px;
-    background: rgba(239, 68, 68, 0.24);
-    border: 1px solid rgba(248, 113, 113, 0.6);
+    background: rgba(239, 68, 68, 0.28);
+    border: 1px solid rgba(248, 113, 113, 0.65);
     backdrop-filter: blur(8px);
     font-family: 'JetBrains Mono', monospace;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 800;
-    letter-spacing: 0.06em;
     color: #fecaca;
   }
-  #drift-banner.visible { opacity: 1; transform: translateY(0) scale(1); }
+  #drift-banner.visible { opacity: 1; transform: translateY(0); }
 
   #toast-msg {
     opacity: 0;
-    transition: opacity 0.25s ease;
-    padding: 7px 16px;
-    border-radius: 10px;
-    font-size: 12px;
-    font-weight: 600;
-    color: #fff;
-  }
-  #toast-msg.visible { opacity: 1; }
-
-  #drive-hint {
-    position: fixed;
-    bottom: 24px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 15;
-    padding: 10px 18px;
-    border-radius: 14px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    pointer-events: auto;
-    cursor: pointer;
-    transition: opacity 0.35s ease, transform 0.35s ease;
-  }
-  #drive-hint.hidden { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(12px); }
-
-  .kbd {
-    display: inline-block;
-    padding: 2px 6px;
-    border-radius: 5px;
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    font-family: 'JetBrains Mono', monospace;
+    transition: opacity 0.22s ease;
+    padding: 5px 14px;
+    border-radius: 999px;
     font-size: 11px;
     font-weight: 700;
     color: #fff;
   }
+  #toast-msg.visible { opacity: 1; }
 
-  /* Bottom Row */
-  .bottom-row { display: flex; align-items: flex-end; justify-content: space-between; width: 100%; gap: 14px; }
+  /* Ultra-Clean Minimalist Forza/GT Bottom-Center Digital Speedometer */
+  #speed-hud {
+    position: fixed;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 18;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 18px 9px;
+    border-radius: 16px;
+    min-width: 210px;
+  }
 
-  .gforce-card {
-    width: 108px;
-    height: 108px;
-    border-radius: 14px;
-    padding: 8px;
-    position: relative;
+  /* LED Shift Light Bar */
+  .rpm-bar-wrap {
+    width: 100%;
+    height: 5px;
+    border-radius: 99px;
+    background: rgba(255,255,255,0.12);
+    overflow: hidden;
+  }
+  #rpm-bar-fill {
+    width: 12%;
+    height: 100%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, #38bdf8 0%, #34d399 60%, #facc15 82%, #ef4444 94%);
+    transition: width 0.04s linear;
+  }
+
+  .speed-main-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .gear-box {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.16);
     display: flex;
     align-items: center;
     justify-content: center;
-  }
-  .gforce-title { position: absolute; top: 6px; left: 9px; font-size: 9px; font-weight: 700; letter-spacing: 0.08em; color: rgba(255, 255, 255, 0.5); }
-  .gforce-val { position: absolute; bottom: 6px; right: 8px; font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; color: #93c5fd; }
-
-  .cluster-card { border-radius: 18px; padding: 12px 16px; display: flex; align-items: center; gap: 14px; pointer-events: auto; }
-  .pedal-bars { display: flex; gap: 6px; height: 92px; align-items: flex-end; }
-  .pedal-col { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; }
-  .pedal-track { width: 8px; flex: 1; border-radius: 99px; background: rgba(255, 255, 255, 0.1); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
-  .pedal-fill { width: 100%; height: 0%; border-radius: 99px; transition: height 0.04s linear; }
-  .pedal-fill.throttle { background: linear-gradient(to top, #10b981, #34d399); }
-  .pedal-fill.brake { background: linear-gradient(to top, #dc2626, #f87171); }
-  .pedal-fill.boost { background: linear-gradient(to top, #2563eb, #38bdf8); }
-  .pedal-lbl { font-size: 8px; font-weight: 700; color: rgba(255, 255, 255, 0.48); }
-
-  .gauge-wrap { position: relative; width: 158px; height: 126px; }
-  #tach-canvas { width: 158px; height: 126px; display: block; }
-
-  .cluster-status { display: flex; flex-direction: column; gap: 5px; align-items: flex-end; }
-  .lamp {
     font-family: 'JetBrains Mono', monospace;
-    font-size: 10px;
+    font-size: 20px;
     font-weight: 800;
-    padding: 2px 6px;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.05);
-    color: rgba(255, 255, 255, 0.25);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #fff;
+  }
+  .gear-box.redline { background: #ef4444; border-color: #fca5a5; box-shadow: 0 0 12px rgba(239,68,68,0.65); }
+
+  .speed-num-wrap { display: flex; align-items: baseline; gap: 4px; }
+  #hud-speed {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 36px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    color: #fff;
+    min-width: 68px;
+    text-align: right;
+  }
+  .speed-unit { font-size: 10px; font-weight: 800; color: rgba(255,255,255,0.48); letter-spacing: 0.08em; }
+
+  .hud-flags {
+    display: flex;
+    gap: 5px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    font-weight: 800;
     letter-spacing: 0.05em;
   }
-  .lamp.on-green { color: #34d399; border-color: rgba(52, 211, 153, 0.45); background: rgba(16, 185, 129, 0.15); }
-  .lamp.on-amber { color: #fbbf24; border-color: rgba(251, 191, 36, 0.55); background: rgba(245, 158, 11, 0.2); box-shadow: 0 0 8px rgba(251, 191, 36, 0.35); }
-  .lamp.on-red { color: #f87171; border-color: rgba(248, 113, 113, 0.65); background: rgba(239, 68, 68, 0.22); box-shadow: 0 0 8px rgba(239, 68, 68, 0.45); }
-  .lamp.on-blue { color: #60a5fa; border-color: rgba(96, 165, 250, 0.55); background: rgba(59, 130, 246, 0.2); }
+  .flag { padding: 1px 5px; border-radius: 4px; color: rgba(255,255,255,0.28); background: rgba(255,255,255,0.05); }
+  .flag.on-green { color: #34d399; background: rgba(16,185,129,0.16); }
+  .flag.on-amber { color: #fbbf24; background: rgba(245,158,11,0.22); }
+  .flag.on-red { color: #f87171; background: rgba(239,68,68,0.24); }
+  .flag.on-blue { color: #60a5fa; background: rgba(59,130,246,0.22); }
 
-  /* Settings Drawer */
+  /* Ergonomic Multi-Touch Controls — Cleanly separated in bottom-left & bottom-right */
+  #touch-left {
+    position: fixed;
+    left: 14px;
+    bottom: 14px;
+    z-index: 22;
+    display: none;
+    gap: 10px;
+    pointer-events: auto;
+  }
+  #touch-right {
+    position: fixed;
+    right: 14px;
+    bottom: 14px;
+    z-index: 22;
+    display: none;
+    gap: 8px;
+    align-items: flex-end;
+    pointer-events: auto;
+  }
+  body.touch-on #touch-left, body.touch-on #touch-right { display: flex; }
+
+  .pad-btn {
+    width: 64px;
+    height: 64px;
+    border-radius: 16px;
+    background: rgba(12, 16, 24, 0.56);
+    border: 1.5px solid rgba(255, 255, 255, 0.22);
+    color: #fff;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    cursor: pointer;
+    touch-action: none;
+  }
+  .pad-btn.pressed {
+    background: rgba(255, 255, 255, 0.26);
+    border-color: #fff;
+    transform: scale(0.95);
+  }
+  .pad-btn.gas {
+    width: 66px;
+    height: 92px;
+    background: rgba(16, 185, 129, 0.28);
+    border-color: rgba(52, 211, 153, 0.65);
+    font-size: 13px;
+  }
+  .pad-btn.gas.pressed { background: rgba(16, 185, 129, 0.62); }
+  .pad-btn.brake {
+    width: 60px;
+    height: 70px;
+    background: rgba(239, 68, 68, 0.28);
+    border-color: rgba(248, 113, 113, 0.65);
+    font-size: 12px;
+  }
+  .pad-btn.brake.pressed { background: rgba(239, 68, 68, 0.62); }
+  .pad-btn.hb {
+    width: 48px;
+    height: 48px;
+    font-size: 10px;
+    border-radius: 12px;
+  }
+
+  /* Drive Hint */
+  #drive-hint {
+    position: fixed;
+    bottom: 106px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 19;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #e2e8f0;
+    pointer-events: auto;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: opacity 0.3s ease;
+  }
+  #drive-hint.hidden { opacity: 0; pointer-events: none; }
+  .kbd { display: inline-block; padding: 1px 5px; border-radius: 4px; background: rgba(255,255,255,0.16); font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; }
+
+  /* Unified Setup / Menu Drawer */
   #settings-drawer {
     position: fixed;
-    top: 66px;
+    top: 50px;
     left: 50%;
-    transform: translateX(-50%) translateY(-10px);
-    z-index: 30;
-    width: min(460px, calc(100vw - 28px));
-    border-radius: 18px;
-    padding: 16px 18px;
+    transform: translateX(-50%) translateY(-8px);
+    z-index: 35;
+    width: min(440px, calc(100vw - 24px));
+    max-height: calc(100vh - 70px);
+    overflow-y: auto;
+    border-radius: 16px;
+    padding: 14px 16px;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.2s ease, transform 0.2s ease;
+    transition: opacity 0.18s ease, transform 0.18s ease;
   }
   #settings-drawer.open { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
 
-  .drawer-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
-  .drawer-title { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-  .setting-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); gap: 10px; }
+  .drawer-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+  .drawer-title { font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+  .setting-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,0.06); gap: 10px; }
   .setting-row:last-child { border-bottom: none; }
-  .setting-label { font-size: 12px; font-weight: 600; color: #e2e8f0; }
-  .setting-sub { font-size: 10px; color: rgba(255, 255, 255, 0.48); }
-
-  .seg-group { display: flex; gap: 4px; background: rgba(0, 0, 0, 0.35); padding: 3px; border-radius: 10px; }
-  .seg-btn { background: transparent; border: none; color: rgba(255, 255, 255, 0.65); font-family: inherit; font-size: 11px; font-weight: 600; padding: 5px 10px; border-radius: 7px; cursor: pointer; transition: all 0.15s ease; }
+  .setting-label { font-size: 12px; font-weight: 600; color: #f1f5f9; }
+  .setting-sub { font-size: 10px; color: rgba(255,255,255,0.48); }
+  .seg-group { display: flex; gap: 3px; background: rgba(0,0,0,0.38); padding: 3px; border-radius: 9px; }
+  .seg-btn { background: transparent; border: none; color: rgba(255,255,255,0.68); font-family: inherit; font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 6px; cursor: pointer; }
   .seg-btn.active { background: #ef4444; color: #fff; }
+  .swatch-row { display: flex; gap: 7px; }
+  .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25); cursor: pointer; }
+  .swatch.active { border-color: #fff; transform: scale(1.14); }
 
-  .swatch-row { display: flex; gap: 8px; }
-  .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease; }
-  .swatch:hover { transform: scale(1.12); }
-  .swatch.active { border-color: #fff; transform: scale(1.16); box-shadow: 0 0 10px rgba(255, 255, 255, 0.5); }
-
-  /* Pause Overlay */
-  #pause-overlay { position: fixed; inset: 0; z-index: 40; background: rgba(6, 8, 13, 0.72); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; }
-  #pause-overlay.open { display: flex; }
-  .pause-card { border-radius: 20px; padding: 26px 30px; text-align: center; width: min(390px, calc(100vw - 32px)); }
-  .pause-card h2 { font-size: 20px; font-weight: 800; letter-spacing: 0.1em; margin-bottom: 8px; }
-  .controls-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; text-align: left; margin: 16px 0 20px; font-size: 12px; color: rgba(255, 255, 255, 0.8); }
-  .primary-btn { background: #ef4444; color: #fff; border: none; border-radius: 10px; padding: 10px 22px; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; letter-spacing: 0.05em; }
-  .primary-btn:hover { background: #dc2626; }
-
-  /* Touch Controls */
-  #touch-controls { position: fixed; inset: auto 16px 156px 16px; z-index: 16; display: none; justify-content: space-between; align-items: flex-end; pointer-events: none; }
-  #touch-controls.visible { display: flex; }
-  .touch-cluster { display: flex; gap: 10px; pointer-events: auto; }
-  .touch-btn {
-    width: 60px; height: 60px; border-radius: 16px;
-    background: rgba(14, 18, 28, 0.72); border: 1px solid rgba(255, 255, 255, 0.2);
-    color: #fff; font-family: inherit; font-size: 13px; font-weight: 800;
-    display: flex; align-items: center; justify-content: center; cursor: pointer; backdrop-filter: blur(8px);
-  }
-  .touch-btn:active, .touch-btn.pressed { background: rgba(239, 68, 68, 0.55); border-color: #f87171; transform: scale(0.95); }
-  .touch-btn.gas { height: 76px; background: rgba(16, 185, 129, 0.25); border-color: rgba(52, 211, 153, 0.45); }
-  .touch-btn.brake { height: 64px; background: rgba(239, 68, 68, 0.24); border-color: rgba(248, 113, 113, 0.45); }
-
-  @media (max-width: 780px) {
-    .minimap-card { width: 112px; height: 112px; padding: 6px; }
-    .telemetry-card { min-width: 146px; padding: 8px 10px; }
-    .gforce-card { display: none; }
-    .brand-badge { display: none; }
-    .cluster-card { padding: 8px 10px; gap: 8px; }
-    .gauge-wrap { width: 130px; height: 104px; }
-    #tach-canvas { width: 130px; height: 104px; }
-    .pedal-bars { height: 74px; }
-    #drive-hint { display: none; }
+  @media (max-width: 720px) {
+    .minimap-box { width: 72px; height: 72px; }
+    #speed-hud { min-width: 174px; padding: 6px 12px 7px; bottom: 8px; }
+    #hud-speed { font-size: 28px; min-width: 54px; }
+    .gear-box { width: 28px; height: 28px; font-size: 16px; }
+    .pad-btn { width: 56px; height: 56px; }
+    .pad-btn.gas { width: 58px; height: 82px; }
+    .pad-btn.brake { width: 54px; height: 62px; }
   }
 </style>
 </head>
@@ -413,172 +397,120 @@
 
 <div id="loading-screen">
   <div class="load-logo">APEX <span>GT</span></div>
-  <div class="load-sub" id="load-status">Loading Ferrari 458 Italia &amp; HDRI Lighting...</div>
+  <div class="load-sub" id="load-status">Loading Ferrari 458 Italia &amp; Coastal Circuit...</div>
   <div class="load-bar-track"><div class="load-bar-fill" id="load-fill"></div></div>
 </div>
 
 <div id="canvas-container"></div>
+<div id="speed-vignette"></div>
 
-<div id="hud">
-  <div class="top-row">
-    <div class="minimap-card glass">
-      <div class="minimap-label">Circuit Map</div>
-      <canvas id="minimap-canvas" width="280" height="280"></canvas>
-    </div>
+<!-- Slim Single-Row Top Bar -->
+<div id="top-bar" class="glass">
+  <button class="tb-btn" id="btn-cam">Chase</button>
+  <button class="tb-btn" id="btn-time">Sunset</button>
+  <button class="tb-btn" id="btn-weather">Dry</button>
+  <button class="tb-btn" id="btn-audio">Sound</button>
+  <button class="tb-btn" id="btn-reset">Reset</button>
+  <button class="tb-btn" id="btn-menu">Setup</button>
+</div>
 
-    <div class="toolbar glass">
-      <div class="brand-badge"><span class="brand-dot"></span>APEX GT</div>
-      <button class="tool-btn" id="btn-cam" title="Switch Camera (C)">Cam: Chase</button>
-      <button class="tool-btn" id="btn-time" title="HDRI Lighting (T)">Venice Sunset</button>
-      <button class="tool-btn" id="btn-weather" title="Toggle Rain & Wet Asphalt (V)">Dry</button>
-      <button class="tool-btn" id="btn-trans" title="Auto / Manual (M)">Auto</button>
-      <button class="tool-btn" id="btn-audio" title="Toggle V8 Audio">Sound: Off</button>
-      <button class="tool-btn" id="btn-touch" title="Toggle On-Screen Pedals">Pad</button>
-      <button class="tool-btn" id="btn-settings" title="Vehicle & Track Setup">Setup</button>
-      <button class="tool-btn" id="btn-reset" title="Reset to Track (R)">Reset</button>
-      <button class="tool-btn" id="btn-pause" title="Pause (P)">Pause</button>
-    </div>
-
-    <div class="telemetry-card glass">
-      <div class="lap-row">
-        <span class="lap-title">Lap</span>
-        <span class="lap-value" id="hud-lap">1</span>
-      </div>
-      <div class="lap-row">
-        <span class="lap-title">Time</span>
-        <span class="lap-value" id="hud-lap-time">00:00.00</span>
-      </div>
-      <div class="lap-row">
-        <span class="lap-title">Best</span>
-        <span class="lap-value best" id="hud-best-time">--:--.--</span>
-      </div>
-      <div class="lap-row">
-        <span class="lap-title">Surface</span>
-        <span class="surface-badge" id="hud-surface">Dry Asphalt</span>
-      </div>
-    </div>
+<!-- Compact Top-Right Lap + Minimap -->
+<div id="top-right">
+  <div class="lap-pill glass">
+    <span class="lap-pill-top">LAP <span id="hud-lap">1</span></span>
+    <span class="lap-pill-time" id="hud-lap-time">00:00.00</span>
+    <span class="lap-pill-best" id="hud-best-time">BEST --:--.--</span>
   </div>
-
-  <div class="bottom-row">
-    <div class="gforce-card glass">
-      <span class="gforce-title">G-FORCE</span>
-      <canvas id="gforce-canvas" width="180" height="180" style="width:86px;height:86px;"></canvas>
-      <span class="gforce-val" id="hud-gval">0.0G</span>
-    </div>
-
-    <div class="cluster-card glass">
-      <div class="pedal-bars">
-        <div class="pedal-col">
-          <div class="pedal-track"><div class="pedal-fill boost" id="bar-boost"></div></div>
-          <span class="pedal-lbl">PSI</span>
-        </div>
-        <div class="pedal-col">
-          <div class="pedal-track"><div class="pedal-fill brake" id="bar-brake"></div></div>
-          <span class="pedal-lbl">BRK</span>
-        </div>
-        <div class="pedal-col">
-          <div class="pedal-track"><div class="pedal-fill throttle" id="bar-throttle"></div></div>
-          <span class="pedal-lbl">THR</span>
-        </div>
-      </div>
-
-      <div class="gauge-wrap">
-        <canvas id="tach-canvas" width="316" height="252"></canvas>
-      </div>
-
-      <div class="cluster-status">
-        <span class="lamp on-green" id="lamp-abs">ABS</span>
-        <span class="lamp on-green" id="lamp-tcs">TCS</span>
-        <span class="lamp" id="lamp-hb">HBK</span>
-        <span class="lamp" id="lamp-lights">LIT</span>
-      </div>
-    </div>
+  <div class="minimap-box glass">
+    <canvas id="minimap-canvas" width="200" height="200"></canvas>
   </div>
 </div>
 
-<div class="center-overlay">
-  <div id="drift-banner">DRIFT 0° · +0 PTS</div>
+<div id="center-alerts">
+  <div id="drift-banner">DRIFT 0° · +0</div>
   <div id="toast-msg" class="glass"></div>
 </div>
 
 <div id="drive-hint" class="glass">
-  <span style="font-size:12px;font-weight:600;color:#e2e8f0;">
-    Drive with <span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> or Arrows ·
-    <span class="kbd">Space</span> Handbrake · <span class="kbd">C</span> Camera (Cockpit / Orbit) · <span class="kbd">V</span> Rain
-  </span>
+  <span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> Drive ·
+  <span class="kbd">Space</span> Drift · <span class="kbd">C</span> Cam · <span class="kbd">V</span> Rain
 </div>
 
-<div id="touch-controls">
-  <div class="touch-cluster">
-    <button class="touch-btn" id="t-left">◀</button>
-    <button class="touch-btn" id="t-right">▶</button>
+<!-- Minimalist Bottom-Center Speedometer Cluster -->
+<div id="speed-hud" class="glass">
+  <div class="rpm-bar-wrap"><div id="rpm-bar-fill"></div></div>
+  <div class="speed-main-row">
+    <div class="gear-box" id="hud-gear">1</div>
+    <div class="speed-num-wrap">
+      <span id="hud-speed">0</span>
+      <span class="speed-unit">KM/H</span>
+    </div>
   </div>
-  <div class="touch-cluster" style="align-items:flex-end;">
-    <button class="touch-btn" id="t-hb" style="width:52px;height:52px;font-size:11px;">HBK</button>
-    <button class="touch-btn brake" id="t-brake">BRK</button>
-    <button class="touch-btn gas" id="t-gas">GAS</button>
+  <div class="hud-flags">
+    <span class="flag on-green" id="lamp-abs">ABS</span>
+    <span class="flag on-green" id="lamp-tcs">TCS</span>
+    <span class="flag" id="lamp-hb">HBK</span>
+    <span class="flag" id="lamp-lights">LIT</span>
+    <span class="flag on-blue" id="hud-gval">0.0G</span>
   </div>
 </div>
 
+<!-- Multi-Touch Ergonomic Pedals & Steering -->
+<div id="touch-left">
+  <button class="pad-btn" id="t-left">◀</button>
+  <button class="pad-btn" id="t-right">▶</button>
+</div>
+<div id="touch-right">
+  <button class="pad-btn hb" id="t-hb">HBK</button>
+  <button class="pad-btn brake" id="t-brake">BRK</button>
+  <button class="pad-btn gas" id="t-gas">GAS</button>
+</div>
+
+<!-- Setup Drawer -->
 <div id="settings-drawer" class="glass">
   <div class="drawer-header">
-    <span class="drawer-title">Ferrari 458 &amp; Track Setup</span>
-    <button class="tool-btn" id="btn-close-settings">Close</button>
+    <span class="drawer-title">Ferrari 458 &amp; Driving Setup</span>
+    <button class="tb-btn" id="btn-close-menu">Done</button>
   </div>
 
   <div class="setting-row">
-    <div>
-      <div class="setting-label">Clearcoat Metallic Paint</div>
-      <div class="setting-sub">Live PBR paint shader with HDRI reflections</div>
-    </div>
+    <div><div class="setting-label">Clearcoat Paint</div><div class="setting-sub">Metallic HDRI finish</div></div>
     <div class="swatch-row" id="paint-swatches">
-      <button class="swatch active" data-color="#b9121b" style="background:#b9121b;" title="Rosso Corsa"></button>
-      <button class="swatch" data-color="#e5b312" style="background:#e5b312;" title="Giallo Modena"></button>
-      <button class="swatch" data-color="#143a8a" style="background:#143a8a;" title="Blu Tour de France"></button>
-      <button class="swatch" data-color="#a8b2c0" style="background:#a8b2c0;" title="Grigio Titanio"></button>
-      <button class="swatch" data-color="#13161d" style="background:#13161d;" title="Nero Daytona"></button>
-      <button class="swatch" data-color="#0b553a" style="background:#0b553a;" title="Verde British"></button>
+      <button class="swatch active" data-color="#b9121b" style="background:#b9121b;"></button>
+      <button class="swatch" data-color="#e5b312" style="background:#e5b312;"></button>
+      <button class="swatch" data-color="#143a8a" style="background:#143a8a;"></button>
+      <button class="swatch" data-color="#a8b2c0" style="background:#a8b2c0;"></button>
+      <button class="swatch" data-color="#13161d" style="background:#13161d;"></button>
+      <button class="swatch" data-color="#0b553a" style="background:#0b553a;"></button>
     </div>
   </div>
 
   <div class="setting-row">
-    <div>
-      <div class="setting-label">Anti-Lock Braking (ABS)</div>
-      <div class="setting-sub">Prevents wheel lockup under threshold braking</div>
-    </div>
+    <div><div class="setting-label">On-Screen Touch Pedals</div><div class="setting-sub">Multi-touch steer + throttle</div></div>
     <div class="seg-group">
-      <button class="seg-btn active" id="abs-on">ON</button>
-      <button class="seg-btn" id="abs-off">OFF</button>
+      <button class="seg-btn" id="pad-on">SHOW</button>
+      <button class="seg-btn active" id="pad-off">HIDE</button>
     </div>
   </div>
 
   <div class="setting-row">
-    <div>
-      <div class="setting-label">Traction Control (TCS)</div>
-      <div class="setting-sub">Turn OFF for raw RWD power oversteer &amp; drifts</div>
-    </div>
+    <div><div class="setting-label">Transmission</div><div class="setting-sub">Manual uses E (Up) / Q (Down)</div></div>
     <div class="seg-group">
-      <button class="seg-btn active" id="tcs-on">ON</button>
-      <button class="seg-btn" id="tcs-off">OFF</button>
+      <button class="seg-btn active" id="trans-auto">AUTO</button>
+      <button class="seg-btn" id="trans-man">MANUAL</button>
     </div>
   </div>
 
   <div class="setting-row">
-    <div>
-      <div class="setting-label">Optical Bloom (HDR Post-FX)</div>
-      <div class="setting-sub">Cinematic headlight &amp; taillight glow</div>
-    </div>
+    <div><div class="setting-label">ABS &amp; Traction Control</div><div class="setting-sub">Turn TCS OFF for pure drifts</div></div>
     <div class="seg-group">
-      <button class="seg-btn active" id="bloom-on">ON</button>
-      <button class="seg-btn" id="bloom-off">OFF</button>
+      <button class="seg-btn active" id="abs-toggle">ABS</button>
+      <button class="seg-btn active" id="tcs-toggle">TCS</button>
     </div>
   </div>
 
   <div class="setting-row">
-    <div>
-      <div class="setting-label">Track Traffic</div>
-      <div class="setting-sub">AI vehicles cruising circuit lanes</div>
-    </div>
+    <div><div class="setting-label">Smart AI Ferrari Rivals</div><div class="setting-sub">Brakes for corners &amp; avoids collisions</div></div>
     <div class="seg-group">
       <button class="seg-btn active" id="traffic-on">ON</button>
       <button class="seg-btn" id="traffic-off">OFF</button>
@@ -586,34 +518,11 @@
   </div>
 
   <div class="setting-row">
-    <div>
-      <div class="setting-label">Manual Shifting (M)</div>
-      <div class="setting-sub">E = Shift Up · Q = Shift Down</div>
-    </div>
+    <div><div class="setting-label">Headlights (L) &amp; Optical Bloom</div><div class="setting-sub">HDR headlight &amp; taillight glow</div></div>
     <div class="seg-group">
-      <button class="seg-btn" id="btn-shift-down">Q ▼</button>
-      <button class="seg-btn" id="btn-shift-up">E ▲</button>
+      <button class="seg-btn" id="lights-toggle">LIGHTS</button>
+      <button class="seg-btn active" id="bloom-toggle">BLOOM</button>
     </div>
-  </div>
-</div>
-
-<div id="pause-overlay">
-  <div class="pause-card glass">
-    <h2>SIMULATION PAUSED</h2>
-    <p style="font-size:12px;color:rgba(255,255,255,0.6);">APEX GT — Ferrari 458 Italia PBR / HDRI Sim</p>
-    <div class="controls-grid">
-      <div><span class="kbd">W</span> / <span class="kbd">▲</span> Throttle</div>
-      <div><span class="kbd">S</span> / <span class="kbd">▼</span> Brake / Reverse</div>
-      <div><span class="kbd">A</span> <span class="kbd">D</span> Steer</div>
-      <div><span class="kbd">Space</span> Handbrake</div>
-      <div><span class="kbd">C</span> Camera (5 Views)</div>
-      <div><span class="kbd">T</span> HDRI Lighting</div>
-      <div><span class="kbd">V</span> Dry / Wet Rain</div>
-      <div><span class="kbd">M</span> Auto / Manual</div>
-      <div><span class="kbd">E</span> / <span class="kbd">Q</span> Shift Up / Down</div>
-      <div><span class="kbd">L</span> Headlights · <span class="kbd">R</span> Reset</div>
-    </div>
-    <button class="primary-btn" id="btn-resume">RESUME DRIVING</button>
   </div>
 </div>
 
