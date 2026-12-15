@@ -743,7 +743,7 @@ export function buildCoastalCliffs(scene, trackCurve, sampleTrackClosest, comput
     }
     const inst = new THREE.InstancedMesh(geometry, material, instances.length);
     inst.name = name;
-    inst.castShadow = true;
+    inst.castShadow = false;
     inst.receiveShadow = true;
 
     for (let i = 0; i < instances.length; i++) {
@@ -787,4 +787,68 @@ export function buildCoastalCliffs(scene, trackCurve, sampleTrackClosest, comput
       seaStacks: seaStackInstances.length
     }
   };
+}
+
+// ---------------------------------------------------------------------------
+// 3. High-Resolution Trackside Coastal Embankment & Cliff Ribbon (2.5m grid)
+// ---------------------------------------------------------------------------
+export function buildTracksideSkirt(scene, trackSamples, computeTerrainHeight, terrainMat, trackWidth = 11.4, shoulderWidth = 2.2) {
+  const N = trackSamples.length;
+  const halfW = trackWidth * 0.5;
+  const startLat = halfW + shoulderWidth + 0.5;
+  const ringOffsets = [startLat, startLat + 3.5, startLat + 9.5, startLat + 20.0, startLat + 36.0, startLat + 56.0];
+  const R = ringOffsets.length;
+
+  const positions = [];
+  const indices = [];
+
+  for (let side = -1; side <= 1; side += 2) {
+    const baseVertex = positions.length / 3;
+    for (let i = 0; i <= N; i++) {
+      const s = trackSamples[i % N];
+      for (let r = 0; r < R; r++) {
+        const lat = ringOffsets[r] * side;
+        const wx = s.pos.x + s.right.x * lat;
+        const wz = s.pos.z + s.right.z * lat;
+        const roadY = s.pos.y - 0.08;
+        const terrY = computeTerrainHeight(wx, wz);
+
+        // Smooth Hermite blend from exact road shoulder height to natural mountain/coast terrain
+        const u = r / (R - 1);
+        const blend = u * u * (3 - 2 * u);
+        // Add subtle rocky micro-undulation on outer rings
+        const micro = r >= 2 ? fbm3D(wx * 0.08, 0.5, wz * 0.08, 2) * (1.2 + r * 0.45) : 0;
+        let wy = roadY * (1 - blend) + (terrY + micro) * blend;
+        if (r === 0) wy = roadY - 0.12;
+        if (r === R - 1) wy = terrY - 0.8; // Tuck outer edge cleanly under base terrain
+
+        positions.push(wx, wy, wz);
+      }
+    }
+
+    for (let i = 0; i < N; i++) {
+      for (let r = 0; r < R - 1; r++) {
+        const a = baseVertex + i * R + r;
+        const b = baseVertex + i * R + (r + 1);
+        const c = baseVertex + (i + 1) * R + r;
+        const d = baseVertex + (i + 1) * R + (r + 1);
+        if (side > 0) {
+          indices.push(a, c, b, b, c, d);
+        } else {
+          indices.push(a, b, c, b, d, c);
+        }
+      }
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+
+  const mesh = new THREE.Mesh(geo, terrainMat);
+  mesh.receiveShadow = true;
+  mesh.name = 'HighResTracksideSkirt';
+  scene.add(mesh);
+  return mesh;
 }

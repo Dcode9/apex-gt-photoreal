@@ -5,7 +5,7 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 
 import { createHyperRoadMaterial, updateRoadUniforms } from './modules/gfx_road.js';
 import { createHyperSky } from './modules/gfx_sky.js';
-import { createHyperTerrainMaterial, buildCoastalCliffs } from './modules/gfx_terrain.js';
+import { createHyperTerrainMaterial, buildCoastalCliffs, buildTracksideSkirt } from './modules/gfx_terrain.js';
 import { enhanceFerrariMaterials } from './modules/gfx_car_materials.js';
 import { buildAmalfiArchitecture } from './modules/gfx_architecture.js';
 import { buildMediterraneanFoliage } from './modules/gfx_foliage.js';
@@ -139,12 +139,13 @@ function setProgress(pct, msg) {
 // =========================================================================
 const container = document.getElementById('canvas-container');
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const isMobileGPU = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGPU ? 1.5 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.08;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(renderer.domElement);
 
@@ -200,6 +201,8 @@ const grassAlbedo = loadPBRTex('./assets/textures/grass_albedo.jpg', true, 120, 
 const grassNormal = loadPBRTex('./assets/textures/grass_normal.jpg', false, 120, 120);
 const rockAlbedo = loadPBRTex('./assets/textures/rock_albedo.jpg', true, 16, 16);
 const rockNormal = loadPBRTex('./assets/textures/rock_normal.jpg', false, 16, 16);
+const barkAlbedo = loadPBRTex('./assets/textures/bark_albedo.jpg', true, 2, 4);
+const barkNormal = loadPBRTex('./assets/textures/bark_normal.jpg', false, 2, 4);
 
 const ferrariAOTex = texLoader.load('./assets/textures/ferrari_ao.png');
 const waterNormalsTex = loadPBRTex('./assets/textures/waternormals.jpg', false, 1, 1);
@@ -462,13 +465,13 @@ function buildWorld() {
     kerbUv.push(0, kv, 1, kv, 0, kv, 1, kv);
 
     // Wide sculpted gravel/grass road apron blending cleanly down to terrain (zero gaps & zero clipping!)
-    const sLOut = s.pos.clone().addScaledVector(s.right, -(railDist + 22));
-    const sROut = s.pos.clone().addScaledVector(s.right, railDist + 22);
+    const sLOut = s.pos.clone().addScaledVector(s.right, -(railDist + 2.2));
+    const sROut = s.pos.clone().addScaledVector(s.right, railDist + 2.2);
     const rL = s.pos.clone().addScaledVector(s.right, -railDist);
     const rR = s.pos.clone().addScaledVector(s.right, railDist);
     shoulderPos.push(
-      kLOut.x, kLOut.y + 0.03, kLOut.z, sLOut.x, sLOut.y - 2.2, sLOut.z,
-      kROut.x, kROut.y + 0.03, kROut.z, sROut.x, sROut.y - 2.2, sROut.z
+      kLOut.x, kLOut.y + 0.02, kLOut.z, sLOut.x, sLOut.y - 0.14, sLOut.z,
+      kROut.x, kROut.y + 0.02, kROut.z, sROut.x, sROut.y - 0.14, sROut.z
     );
 
     railPos.push(
@@ -526,7 +529,7 @@ function buildWorld() {
   const shoulderGeo = new THREE.BufferGeometry();
   shoulderGeo.setAttribute('position', new THREE.Float32BufferAttribute(shoulderPos, 3));
   shoulderGeo.setIndex(shoulderIdx); shoulderGeo.computeVertexNormals();
-  const shoulderMesh = new THREE.Mesh(shoulderGeo, new THREE.MeshStandardMaterial({ color: 0x3b4432, roughness: 0.95, side: THREE.DoubleSide }));
+  const shoulderMesh = new THREE.Mesh(shoulderGeo, new THREE.MeshStandardMaterial({ color: 0x5c574d, roughness: 0.96, side: THREE.DoubleSide }));
   shoulderMesh.receiveShadow = true; scene.add(shoulderMesh);
 
   const railGeo = new THREE.BufferGeometry();
@@ -597,10 +600,7 @@ function buildWorld() {
       const lamp = new THREE.Mesh(tunnelLampGeo, tunnelLampMat);
       lamp.position.set(s.pos.x, s.pos.y + tunnelRadius - 0.9, s.pos.z); lamp.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
       scene.add(lamp);
-      if (i % 8 === 0) {
-        const pl = new THREE.PointLight(0xffb45c, 48, 36, 1.6);
-        pl.position.set(s.pos.x, s.pos.y + tunnelRadius - 1.5, s.pos.z); scene.add(pl);
-      }
+// Dynamic tunnel PointLights managed by pooled gfx_lighting.js
     }
   }
 
@@ -632,6 +632,9 @@ function buildWorld() {
   groundMesh.receiveShadow = true;
   scene.add(groundMesh);
 
+  // High-Resolution 2.5m Trackside Coastal Embankment & Cliff Ribbon
+  buildTracksideSkirt(scene, trackSamples, computeTerrainHeight, hyperTerrainMat, CONFIG.trackWidth, CONFIG.shoulderWidth);
+
   // Sculpted Stratified Limestone Cliffs & Coastal Sea-Stacks (strictly >24m from road)
   const cliffRockMat = new THREE.MeshStandardMaterial({
     map: rockAlbedo, normalMap: rockNormal, normalScale: new THREE.Vector2(1.2, 1.2),
@@ -640,7 +643,7 @@ function buildWorld() {
   buildCoastalCliffs(scene, trackCurve, sampleTrackClosest, computeTerrainHeight, cliffRockMat);
 
   // Multi-Species Wind-Animated 3D Mediterranean Flora (Stone Pines, Cypresses, Olives, Bougainvillea)
-  hyperFoliage = buildMediterraneanFoliage(scene, trackCurve, sampleTrackClosest, computeTerrainHeight);
+  hyperFoliage = buildMediterraneanFoliage(scene, trackCurve, sampleTrackClosest, computeTerrainHeight, { barkAlbedo, barkNormal });
 
   // Amalfi Coastal Villas, Live LED FIA Gantry, Delineators & Lighthouse
   hyperArch = buildAmalfiArchitecture(scene, trackCurve, trackSamples, sampleTrackClosest, computeTerrainHeight);

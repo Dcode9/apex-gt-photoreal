@@ -249,7 +249,7 @@ function createVillaModel(rng, sharedMats, variant) {
   const foundation = new THREE.Mesh(new THREE.BoxGeometry(terraceW, foundH, terraceD), stoneMat);
   foundation.position.set(0, -foundH * 0.5, 0.4);
   foundation.receiveShadow = true;
-  foundation.castShadow = true;
+  foundation.castShadow = false;
   group.add(foundation);
 
   // Terrace stone floor cap & low parapet balustrade on the scenic front (+Z)
@@ -273,7 +273,7 @@ function createVillaModel(rng, sharedMats, variant) {
   // Main stucco villa body
   const body = new THREE.Mesh(new THREE.BoxGeometry(mainW, mainH, mainD), wallMat);
   body.position.set(0, mainH * 0.5 + 0.25, -0.4);
-  body.castShadow = true;
+  body.castShadow = false;
   body.receiveShadow = true;
   group.add(body);
 
@@ -289,7 +289,7 @@ function createVillaModel(rng, sharedMats, variant) {
   const roof = new THREE.Mesh(roofGeo, roofMat);
   roof.scale.set((mainW + 1.3) * 0.72, 1, (mainD + 1.3) * 0.72);
   roof.position.set(0, mainH + 0.35 + roofH * 0.5, -0.4);
-  roof.castShadow = true;
+  roof.castShadow = false;
   roof.receiveShadow = true;
   group.add(roof);
 
@@ -307,7 +307,7 @@ function createVillaModel(rng, sharedMats, variant) {
   // Loggia roof slab & upper balcony balustrade
   const loggiaSlab = new THREE.Mesh(new THREE.BoxGeometry(loggiaW + 0.4, 0.32, loggiaDepth + 0.3), trimMat);
   loggiaSlab.position.set(0, loggiaH + 0.35, loggiaZ);
-  loggiaSlab.castShadow = true;
+  loggiaSlab.castShadow = false;
   group.add(loggiaSlab);
 
   const balconyRail = new THREE.Mesh(new THREE.BoxGeometry(loggiaW + 0.2, 0.82, 0.16), trimMat);
@@ -322,7 +322,7 @@ function createVillaModel(rng, sharedMats, variant) {
     const cx = -loggiaW * 0.5 + c * colSpacing;
     const col = new THREE.Mesh(colGeo, trimMat);
     col.position.set(cx, loggiaH * 0.5 + 0.2, loggiaZ + loggiaDepth * 0.5 - 0.12);
-    col.castShadow = true;
+    col.castShadow = false;
     group.add(col);
 
     if (c < archCount) {
@@ -382,7 +382,7 @@ function createVillaModel(rng, sharedMats, variant) {
 
     const wing = new THREE.Mesh(new THREE.BoxGeometry(wingW, wingH, wingD), wallMat);
     wing.position.set(wingX, wingH * 0.5 + 0.25, -0.8);
-    wing.castShadow = true;
+    wing.castShadow = false;
     wing.receiveShadow = true;
     group.add(wing);
 
@@ -392,7 +392,7 @@ function createVillaModel(rng, sharedMats, variant) {
     const wRoof = new THREE.Mesh(wRoofGeo, roofMat);
     wRoof.scale.set((wingW + 0.8) * 0.72, 1, (wingD + 0.8) * 0.72);
     wRoof.position.set(wingX, wingH + 0.25 + wRoofH * 0.5, -0.8);
-    wRoof.castShadow = true;
+    wRoof.castShadow = false;
     group.add(wRoof);
 
     addWindow(wingX, wingH - 1.2, -0.8 + wingD * 0.5 + 0.04, 0);
@@ -551,7 +551,7 @@ function createTrussTower(height, width, depth, aluMat, darkMat) {
   corners.forEach(([cx, cz]) => {
     const col = new THREE.Mesh(colGeo, aluMat);
     col.position.set(cx, height * 0.5, cz);
-    col.castShadow = true;
+    col.castShadow = false;
     tower.add(col);
   });
 
@@ -1221,7 +1221,7 @@ function buildLighthouseAndPier(scene, sampleTrackClosest, sharedMats) {
   beaconPivot.add(beam2);
 
   // Subtle warm beacon point light (limited range so it doesn't impact performance)
-  const beaconLight = new THREE.PointLight(0xffcb6b, 42, 65, 1.4);
+  const beaconLight = { position: new THREE.Vector3(), rotation: new THREE.Euler(), intensity: 0 };
   beaconPivot.add(beaconLight);
 
   headland.add(beaconPivot);
