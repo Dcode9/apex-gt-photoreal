@@ -84,7 +84,7 @@ const state = {
   impactFlash: 0,
   collisionCooldown: 0,
   analogSteer: 0,
-  steerMode: 'slider',
+  steerMode: 'wheel',
 
   keys: { throttle: 0, brake: 0, left: 0, right: 0, handbrake: 0 }
 };
@@ -1503,14 +1503,14 @@ function setSteerMode(mode) {
   state.steerMode = mode;
   const useArrows = mode === 'arrows';
   document.body.classList.toggle('steer-buttons', useArrows);
-  const sBtn = document.getElementById('steer-mode-slider');
+  const sBtn = document.getElementById('steer-mode-wheel');
   const aBtn = document.getElementById('steer-mode-arrows');
   if (sBtn) sBtn.classList.toggle('active', !useArrows);
   if (aBtn) aBtn.classList.toggle('active', useArrows);
 }
-const sModeSlider = document.getElementById('steer-mode-slider');
+const sModeSlider = document.getElementById('steer-mode-wheel');
 const sModeArrows = document.getElementById('steer-mode-arrows');
-if (sModeSlider) sModeSlider.addEventListener('click', () => setSteerMode('slider'));
+if (sModeSlider) sModeSlider.addEventListener('click', () => setSteerMode('wheel'));
 if (sModeArrows) sModeArrows.addEventListener('click', () => setSteerMode('arrows'));
 
 if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {

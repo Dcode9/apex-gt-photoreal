@@ -77,72 +77,82 @@ export function initTouchControls(state, markInteracted) {
   bindButton('t-brake', 'brake');
   bindButton('t-hb', 'handbrake');
 
-  // 2. Smooth Analog Steering Slider (Real Racing / CarX style)
-  const slider = document.getElementById('steer-slider');
-  const thumb = document.getElementById('steer-thumb');
-  const fillL = document.getElementById('steer-fill-l');
-  const fillR = document.getElementById('steer-fill-r');
+  // 2. Real Rotatable Steering Wheel (unwrapped continuous atan2 angle tracking)
+  const wheelWrap = document.getElementById('steer-wheel-wrap');
+  const wheelSvg = document.getElementById('steer-wheel-svg');
 
-  if (slider && thumb) {
+  if (wheelWrap && wheelSvg) {
+    const MAX_WHEEL_DEG = 145;
     let steerPointerId = null;
+    let prevAngleRad = 0;
+    let wheelDeg = 0;
 
-    const applySliderX = clientX => {
-      const rect = slider.getBoundingClientRect();
-      const center = rect.left + rect.width * 0.5;
-      const halfSpan = Math.max(24, rect.width * 0.44);
-      let norm = (clientX - center) / halfSpan; // -1 (left) to +1 (right)
+    const syncWheel = () => {
+      wheelSvg.style.transform = `rotate(${wheelDeg.toFixed(1)}deg)`;
+      let norm = wheelDeg / MAX_WHEEL_DEG;
       norm = Math.max(-1, Math.min(1, norm));
-      // Small deadzone for straight-line stability
-      if (Math.abs(norm) < 0.05) norm = 0;
-      // Note: car physics uses +1 = left, -1 = right
+      if (Math.abs(wheelDeg) < 3.5) norm = 0;
+      // Car physics expects +1 = left, -1 = right
       state.analogSteer = -norm;
-
-      const pct = 50 + norm * 42;
-      thumb.style.left = pct.toFixed(1) + '%';
-      if (fillL && fillR) {
-        if (norm < 0) {
-          fillL.style.width = (Math.abs(norm) * 50).toFixed(1) + '%';
-          fillR.style.width = '0%';
-        } else {
-          fillR.style.width = (norm * 50).toFixed(1) + '%';
-          fillL.style.width = '0%';
-        }
-      }
     };
 
-    const resetSlider = () => {
+    const getPointerAngle = (clientX, clientY) => {
+      const rect = wheelWrap.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      const dx = clientX - cx;
+      const dy = clientY - cy;
+      return { ang: Math.atan2(dy, dx), dist: Math.hypot(dx, dy) };
+    };
+
+    const resetWheel = () => {
       steerPointerId = null;
+      wheelDeg = 0;
       state.analogSteer = 0;
-      slider.classList.remove('active');
-      thumb.style.left = '50%';
-      if (fillL) fillL.style.width = '0%';
-      if (fillR) fillR.style.width = '0%';
+      wheelWrap.classList.remove('active');
+      wheelSvg.style.transform = 'rotate(0deg)';
     };
 
-    slider.addEventListener('pointerdown', e => {
+    wheelWrap.addEventListener('pointerdown', e => {
       if (e.cancelable) e.preventDefault();
       markInteracted();
       steerPointerId = e.pointerId;
-      try { slider.setPointerCapture(e.pointerId); } catch (_) {}
-      slider.classList.add('active');
-      applySliderX(e.clientX);
+      try { wheelWrap.setPointerCapture(e.pointerId); } catch (_) {}
+      wheelWrap.classList.add('active');
+      const { ang, dist } = getPointerAngle(e.clientX, e.clientY);
+      prevAngleRad = ang;
+      // If user taps left/right rim directly without dragging yet, give subtle immediate nudge
+      if (dist >= 18) {
+        syncWheel();
+      }
     }, { passive: false });
 
-    slider.addEventListener('pointermove', e => {
+    wheelWrap.addEventListener('pointermove', e => {
       if (e.pointerId !== steerPointerId) return;
       if (e.cancelable) e.preventDefault();
-      applySliderX(e.clientX);
+      const { ang, dist } = getPointerAngle(e.clientX, e.clientY);
+      if (dist < 14) {
+        prevAngleRad = ang;
+        return;
+      }
+      let delta = ang - prevAngleRad;
+      while (delta > Math.PI) delta -= Math.PI * 2;
+      while (delta < -Math.PI) delta += Math.PI * 2;
+      prevAngleRad = ang;
+
+      wheelDeg = Math.max(-MAX_WHEEL_DEG, Math.min(MAX_WHEEL_DEG, wheelDeg + delta * (180 / Math.PI)));
+      syncWheel();
     }, { passive: false });
 
     const endSteer = e => {
       if (e.pointerId !== steerPointerId) return;
       if (e.cancelable) e.preventDefault();
-      resetSlider();
+      resetWheel();
     };
-    slider.addEventListener('pointerup', endSteer, { passive: false });
-    slider.addEventListener('pointercancel', endSteer, { passive: false });
-    slider.addEventListener('lostpointercapture', () => resetSlider());
-    slider.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    wheelWrap.addEventListener('pointerup', endSteer, { passive: false });
+    wheelWrap.addEventListener('pointercancel', endSteer, { passive: false });
+    wheelWrap.addEventListener('lostpointercapture', () => resetWheel());
+    wheelWrap.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   }
 
   // Safety reset on window blur / tab switch so keys never stick

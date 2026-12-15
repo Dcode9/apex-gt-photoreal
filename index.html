@@ -332,79 +332,36 @@
   }
 
 
-  /* Smooth Analog Touch Steering Slider (Real Racing / CarX feel) */
-  #steer-slider {
+  /* Real Rotatable Ferrari GT Steering Wheel */
+  #steer-wheel-wrap {
     position: relative;
-    width: 176px;
-    height: 64px;
-    border-radius: 18px;
-    background: rgba(12, 16, 24, 0.58);
-    border: 1.5px solid rgba(255, 255, 255, 0.22);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    width: 136px;
+    height: 136px;
+    border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    overflow: hidden;
     touch-action: none;
-    cursor: pointer;
+    cursor: grab;
+    background: radial-gradient(circle, rgba(10,14,22,0.42) 52%, rgba(10,14,22,0.08) 100%);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
   }
-  #steer-slider.active { border-color: rgba(255,255,255,0.68); background: rgba(16, 22, 34, 0.72); }
-  .steer-track-line {
-    position: absolute;
-    left: 14px; right: 14px; top: 50%;
-    height: 4px; transform: translateY(-50%);
-    background: rgba(255,255,255,0.14);
-    border-radius: 99px;
+  #steer-wheel-wrap.active { cursor: grabbing; }
+  #steer-wheel-svg {
+    width: 132px;
+    height: 132px;
     pointer-events: none;
+    will-change: transform;
+    filter: drop-shadow(0 6px 14px rgba(0,0,0,0.65));
   }
-  .steer-center-tick {
-    position: absolute;
-    left: 50%; top: 14px; bottom: 14px;
-    width: 2px; transform: translateX(-50%);
-    background: rgba(255,255,255,0.34);
-    pointer-events: none;
+  #steer-wheel-wrap:not(.active) #steer-wheel-svg {
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  #steer-fill-l {
-    position: absolute;
-    right: 50%; top: 50%;
-    height: 4px; width: 0%;
-    transform: translateY(-50%);
-    background: linear-gradient(270deg, #ef4444, #f97316);
-    border-radius: 99px 0 0 99px;
-    pointer-events: none;
+  @media (max-width: 720px) {
+    #steer-wheel-wrap { width: 118px; height: 118px; }
+    #steer-wheel-svg { width: 114px; height: 114px; }
   }
-  #steer-fill-r {
-    position: absolute;
-    left: 50%; top: 50%;
-    height: 4px; width: 0%;
-    transform: translateY(-50%);
-    background: linear-gradient(90deg, #ef4444, #f97316);
-    border-radius: 0 99px 99px 0;
-    pointer-events: none;
-  }
-  #steer-thumb {
-    position: absolute;
-    left: 50%; top: 50%;
-    width: 44px; height: 44px;
-    transform: translate(-50%, -50%);
-    border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #ffffff, #cbd5e1);
-    border: 2px solid rgba(239, 68, 68, 0.85);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
-    pointer-events: none;
-    transition: left 0.03s linear;
-  }
-  .steer-chev-l, .steer-chev-r {
-    position: absolute;
-    top: 50%; transform: translateY(-50%);
-    font-size: 12px; font-weight: 900;
-    color: rgba(255,255,255,0.42);
-    pointer-events: none;
-  }
-  .steer-chev-l { left: 10px; }
-  .steer-chev-r { right: 10px; }
-  body.steer-buttons #steer-slider { display: none; }
+  body.steer-buttons #steer-wheel-wrap { display: none; }
   body:not(.steer-buttons) #touch-arrows { display: none; }
   #touch-arrows { display: flex; gap: 10px; }
   #settings-drawer, #settings-drawer * { touch-action: pan-y; }
@@ -535,14 +492,36 @@
 
 <!-- Multi-Touch Ergonomic Pedals & Steering -->
 <div id="touch-left">
-  <div id="steer-slider" aria-label="Analog Steering">
-    <div class="steer-track-line"></div>
-    <div class="steer-center-tick"></div>
-    <div id="steer-fill-l"></div>
-    <div id="steer-fill-r"></div>
-    <span class="steer-chev-l">◀</span>
-    <span class="steer-chev-r">▶</span>
-    <div id="steer-thumb"></div>
+  <div id="steer-wheel-wrap" aria-label="Steering Wheel">
+    <svg id="steer-wheel-svg" viewBox="0 0 200 200">
+      <defs>
+        <linearGradient id="rimGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#2c313c"/>
+          <stop offset="50%" stop-color="#14171d"/>
+          <stop offset="100%" stop-color="#0b0d12"/>
+        </linearGradient>
+        <linearGradient id="spokeGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#3a414e"/>
+          <stop offset="100%" stop-color="#191d26"/>
+        </linearGradient>
+      </defs>
+      <!-- Outer Alcantara / Carbon Rim -->
+      <circle cx="100" cy="100" r="82" fill="none" stroke="url(#rimGrad)" stroke-width="22"/>
+      <circle cx="100" cy="100" r="92" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="1.5"/>
+      <circle cx="100" cy="100" r="71" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="1.5"/>
+      <!-- 12 O'Clock Ferrari Red Center Stripe -->
+      <rect x="94" y="7" width="12" height="23" rx="3" fill="#ef4444"/>
+      <!-- Sculpted Left / Right / Bottom Spokes -->
+      <path d="M24,92 L74,94 L74,108 L24,110 Z" fill="url(#spokeGrad)" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>
+      <path d="M176,92 L126,94 L126,108 L176,110 Z" fill="url(#spokeGrad)" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>
+      <path d="M90,122 L110,122 L114,174 L86,174 Z" fill="url(#spokeGrad)" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>
+      <!-- Center Hub & Manettino Accents -->
+      <circle cx="100" cy="100" r="28" fill="#12151c" stroke="rgba(255,255,255,0.22)" stroke-width="2"/>
+      <circle cx="100" cy="100" r="14" fill="#eab308"/>
+      <circle cx="100" cy="100" r="9" fill="#111318"/>
+      <circle cx="62" cy="101" r="4.5" fill="#ef4444"/>
+      <circle cx="138" cy="101" r="4.5" fill="#38bdf8"/>
+    </svg>
   </div>
   <div id="touch-arrows">
     <button class="pad-btn" id="t-left">◀</button>
@@ -583,9 +562,9 @@
   </div>
 
   <div class="setting-row">
-    <div><div class="setting-label">Touch Steering Mode</div><div class="setting-sub">Smooth analog slider or arrow buttons</div></div>
+    <div><div class="setting-label">Touch Steering Mode</div><div class="setting-sub">Rotatable steering wheel or arrow buttons</div></div>
     <div class="seg-group">
-      <button class="seg-btn active" id="steer-mode-slider">SLIDER</button>
+      <button class="seg-btn active" id="steer-mode-wheel">WHEEL</button>
       <button class="seg-btn" id="steer-mode-arrows">ARROWS</button>
     </div>
   </div>
