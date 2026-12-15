@@ -2,11 +2,25 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { Water } from 'three/addons/objects/Water.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+import { createHyperRoadMaterial, updateRoadUniforms } from './modules/gfx_road.js';
+import { createHyperSky } from './modules/gfx_sky.js';
+import { createHyperTerrainMaterial, buildCoastalCliffs } from './modules/gfx_terrain.js';
+import { enhanceFerrariMaterials } from './modules/gfx_car_materials.js';
+import { buildAmalfiArchitecture } from './modules/gfx_architecture.js';
+import { buildMediterraneanFoliage } from './modules/gfx_foliage.js';
+import { createHyperOcean } from './modules/gfx_ocean.js';
+import { createParticleFX } from './modules/gfx_particles.js';
+import { createCinematicPostFX } from './modules/gfx_postfx.js';
+import { createHyperLighting } from './modules/gfx_lighting.js';
+import {
+  installIOSZoomLock,
+  initTouchControls,
+  computeSteeringAngle,
+  resolveAllCollisions
+} from './modules/sys_controls_collision.js';
+
+installIOSZoomLock();
 
 // =========================================================================
 // 1. CONFIGURATION & STATE
@@ -66,6 +80,11 @@ const state = {
   orbitAngle: 0.55,
   inTunnel: false,
   shiftKick: 0,
+  impactShake: 0,
+  impactFlash: 0,
+  collisionCooldown: 0,
+  analogSteer: 0,
+  steerMode: 'slider',
 
   keys: { throttle: 0, brake: 0, left: 0, right: 0, handbrake: 0 }
 };
@@ -132,11 +151,11 @@ container.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 3200);
 
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.30, 0.48, 0.90);
-composer.addPass(bloomPass);
-composer.addPass(new OutputPass());
+const postFX = createCinematicPostFX(renderer, scene, camera);
+const composer = postFX.composer;
+const bloomPass = postFX.bloomPass;
+const hyperSky = createHyperSky(scene);
+const particleFX = createParticleFX(scene);
 
 const hemiLight = new THREE.HemisphereLight(0xffe4c4, 0x1d261f, 0.62);
 scene.add(hemiLight);
@@ -263,7 +282,16 @@ const HDR_PRESETS = [
 ];
 
 const streetLampMats = [];
-let oceanWater = null;
+let hyperOcean = null;
+let roadUniforms = null;
+let hyperArch = null;
+let hyperFoliage = null;
+let hyperLighting = null;
+let carMatRig = null;
+const _sunDirVec = new THREE.Vector3(-120, 32, -110).normalize();
+const _sunScreenPos = new THREE.Vector2(0.5, 0.5);
+const _sunWorldTmp = new THREE.Vector3();
+const _carWorldTmp = new THREE.Vector3();
 
 async function applyTimeOfDay(mode) {
   state.timeMode = mode;
@@ -277,14 +305,12 @@ async function applyTimeOfDay(mode) {
   streetLampMats.forEach(m => { m.emissiveIntensity = p.lampGlow; });
   setHeadlights(p.autoLights);
 
-  if (oceanWater) {
-    oceanWater.material.uniforms.sunColor.value.setHex(p.sunCol);
-    oceanWater.material.uniforms.waterColor.value.setHex(p.waterCol);
-    oceanWater.material.uniforms.sunDirection.value.set(p.sunPos[0], p.sunPos[1], p.sunPos[2]).normalize();
-  }
+  _sunDirVec.set(p.sunPos[0], p.sunPos[1], p.sunPos[2]).normalize();
+  if (hyperSky) hyperSky.setPreset(mode, _sunDirVec);
 
   if (hdrCache[p.file]) {
-    scene.environment = hdrCache[p.file]; scene.background = hdrCache[p.file];
+    scene.environment = hdrCache[p.file];
+    scene.background = null;
     return;
   }
 
@@ -293,7 +319,8 @@ async function applyTimeOfDay(mode) {
       tex.mapping = THREE.EquirectangularReflectionMapping;
       hdrCache[p.file] = tex;
       if (state.timeMode === mode) {
-        scene.environment = tex; scene.background = tex; scene.backgroundBlurriness = 0.01;
+        scene.environment = tex;
+        scene.background = null;
       }
       resolve();
     }, undefined, () => resolve());
@@ -480,10 +507,11 @@ function buildWorld() {
   roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(roadUv, 2));
   roadGeo.setIndex(roadIdx); roadGeo.computeVertexNormals();
 
-  roadMat = new THREE.MeshStandardMaterial({
-    map: asphaltAlbedo, normalMap: asphaltNormal, normalScale: new THREE.Vector2(1.3, 1.3),
-    roughnessMap: asphaltRoughDry, roughness: 1.0, metalness: 0.08, envMapIntensity: 1.35
+  const hyperRoad = createHyperRoadMaterial({
+    asphaltAlbedo, asphaltNormal, asphaltRoughDry, asphaltRoughWet
   });
+  roadMat = hyperRoad.material;
+  roadUniforms = hyperRoad.uniforms;
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
   roadMesh.receiveShadow = true;
   scene.add(roadMesh);
@@ -586,16 +614,10 @@ function buildWorld() {
     });
   });
 
-  // Animated Mediterranean Ocean Water
-  oceanWater = new Water(new THREE.PlaneGeometry(4200, 4200), {
-    textureWidth: 512, textureHeight: 512, waterNormals: waterNormalsTex,
-    sunDirection: new THREE.Vector3(-120, 32, -110).normalize(),
-    sunColor: 0xffc682, waterColor: 0x08344a, distortionScale: 3.0, fog: true
-  });
-  oceanWater.rotation.x = -Math.PI / 2; oceanWater.position.set(-220, -0.5, 0);
-  scene.add(oceanWater);
+  // Hyper-Realistic Mediterranean Ocean (Gerstner swells + sun glitter path + Fresnel)
+  hyperOcean = createHyperOcean(scene, waterNormalsTex);
 
-  // High-Res Vertex-Colored Terrain (Slope-blended grass -> Tuscan rock -> high ridges; ZERO giant boulder blobs!)
+  // Triplanar-Blended Mediterranean Terrain (zero cliff stretching!)
   const groundGeo = new THREE.PlaneGeometry(2600, 2600, 180, 180);
   groundGeo.rotateX(-Math.PI / 2);
   const gPos = groundGeo.attributes.position;
@@ -603,61 +625,28 @@ function buildWorld() {
     gPos.setY(i, computeTerrainHeight(gPos.getX(i), gPos.getZ(i)));
   }
   groundGeo.computeVertexNormals();
-  const gNorm = groundGeo.attributes.normal;
-  const gColors = new Float32Array(gPos.count * 3);
-  const cGrass = new THREE.Color(0x556b42);
-  const cRock = new THREE.Color(0x8a7d6d);
-  const cHigh = new THREE.Color(0x6e6a64);
-  const tmpC = new THREE.Color();
-
-  for (let i = 0; i < gPos.count; i++) {
-    const y = gPos.getY(i);
-    const slope = 1.0 - gNorm.getY(i); // 0 = flat, higher = steep cliff
-    const rockAmt = Math.min(1, Math.max(0, (slope - 0.10) * 4.5));
-    tmpC.copy(cGrass).lerp(cRock, rockAmt);
-    if (y > 42) tmpC.lerp(cHigh, Math.min(1, (y - 42) / 55));
-    gColors[i * 3] = tmpC.r; gColors[i * 3 + 1] = tmpC.g; gColors[i * 3 + 2] = tmpC.b;
-  }
-  groundGeo.setAttribute('color', new THREE.BufferAttribute(gColors, 3));
-
-  const groundMesh = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({
-    map: grassAlbedo, normalMap: grassNormal, normalScale: new THREE.Vector2(0.85, 0.85),
-    vertexColors: true, roughness: 0.94, metalness: 0.0
-  }));
+  const hyperTerrainMat = createHyperTerrainMaterial({
+    grassAlbedo, grassNormal, rockAlbedo, rockNormal
+  });
+  const groundMesh = new THREE.Mesh(groundGeo, hyperTerrainMat);
   groundMesh.receiveShadow = true;
   scene.add(groundMesh);
 
-  // REAL 3D Sculpted Mediterranean Pine & Cypress Trees (Instanced Organic Canopies — ZERO flat glitch cards!)
-  const treeSpots = [];
-  for (let i = 0; i < 280; i++) {
-    const s = trackSamples[Math.floor((i / 280) * N)];
-    const side = (i % 2 === 0 ? 1 : -1);
-    const offset = halfW + 12 + (i * 23 % 44);
-    const tx = s.pos.x + s.right.x * side * offset;
-    const tz = s.pos.z + s.right.z * side * offset;
-    if (tx < -18) continue;
-    const check = sampleTrackClosest(tx, tz, s.t);
-    if (check.dist > halfW + 10 && !(check.t >= CONFIG.tunnelStartT && check.t <= CONFIG.tunnelEndT && check.dist < 26)) {
-      const ty = computeTerrainHeight(tx, tz);
-      if (ty > 1.5) treeSpots.push({ x: tx, y: ty - 0.3, z: tz, sc: 0.78 + ((i * 29) % 10) * 0.065, rot: i * 1.4 });
-    }
-  }
-
-  const trunkInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.20, 0.36, 4.6, 7), new THREE.MeshStandardMaterial({ color: 0x463222, roughness: 0.96 }), treeSpots.length);
-  const canoGeo = new THREE.IcosahedronGeometry(2.6, 1);
-  canoGeo.scale(1.15, 0.62, 1.15); // Mediterranean umbrella pine crown!
-  const cano1Inst = new THREE.InstancedMesh(canoGeo, new THREE.MeshStandardMaterial({ color: 0x2a4526, roughness: 0.9 }), treeSpots.length);
-  const cano2Inst = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.9, 1), new THREE.MeshStandardMaterial({ color: 0x35572f, roughness: 0.88 }), treeSpots.length);
-  trunkInst.castShadow = cano1Inst.castShadow = true;
-
-  const dummy = new THREE.Object3D();
-  treeSpots.forEach((tp, idx) => {
-    dummy.rotation.set(0, tp.rot, 0); dummy.scale.setScalar(tp.sc);
-    dummy.position.set(tp.x, tp.y + 2.3 * tp.sc, tp.z); dummy.updateMatrix(); trunkInst.setMatrixAt(idx, dummy.matrix);
-    dummy.position.set(tp.x, tp.y + 5.2 * tp.sc, tp.z); dummy.updateMatrix(); cano1Inst.setMatrixAt(idx, dummy.matrix);
-    dummy.position.set(tp.x + Math.sin(tp.rot) * 1.1 * tp.sc, tp.y + 6.0 * tp.sc, tp.z + Math.cos(tp.rot) * 1.1 * tp.sc); dummy.updateMatrix(); cano2Inst.setMatrixAt(idx, dummy.matrix);
+  // Sculpted Stratified Limestone Cliffs & Coastal Sea-Stacks (strictly >24m from road)
+  const cliffRockMat = new THREE.MeshStandardMaterial({
+    map: rockAlbedo, normalMap: rockNormal, normalScale: new THREE.Vector2(1.2, 1.2),
+    color: 0xc2b29b, roughness: 0.92, metalness: 0.02
   });
-  scene.add(trunkInst, cano1Inst, cano2Inst);
+  buildCoastalCliffs(scene, trackCurve, sampleTrackClosest, computeTerrainHeight, cliffRockMat);
+
+  // Multi-Species Wind-Animated 3D Mediterranean Flora (Stone Pines, Cypresses, Olives, Bougainvillea)
+  hyperFoliage = buildMediterraneanFoliage(scene, trackCurve, sampleTrackClosest, computeTerrainHeight);
+
+  // Amalfi Coastal Villas, Live LED FIA Gantry, Delineators & Lighthouse
+  hyperArch = buildAmalfiArchitecture(scene, trackCurve, trackSamples, sampleTrackClosest, computeTerrainHeight);
+
+  // Tunnel Interior Lighting, Cat's-Eye Road Studs & Texel-Snapped Shadow Stabilizer
+  hyperLighting = createHyperLighting(scene, trackCurve, trackSamples);
 
   // Closely Spaced Roadside Streetlamps (huge speed feel!)
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x262d38, metalness: 0.82, roughness: 0.28 });
@@ -826,6 +815,9 @@ function loadFerrariModels() {
       if (wRR) ferrariWheelsSpin.push({ obj: wRR, baseX: wRR.rotation.x });
 
       carBodyGroup.add(model);
+      carMatRig = enhanceFerrariMaterials(model, renderer, scene, {
+        bodyPaintMat, glassMat, taillightMat, headlightLensMat
+      });
       setProgress(86, 'Initializing Speed & Physics Engine...');
       resolve();
     }, (xhr) => {
@@ -992,6 +984,35 @@ function setAudioEnabled(enabled) {
   btn.classList.toggle('active', enabled);
 }
 
+function triggerCollisionSound(intensity) {
+  if (!state.audioEnabled || !audioCtx || !masterGain) return;
+  const now = audioCtx.currentTime;
+  const lvl = Math.max(0.15, Math.min(1.0, intensity));
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(115 + lvl * 45, now);
+  osc.frequency.exponentialRampToValueAtTime(28, now + 0.16);
+  g.gain.setValueAtTime(0.42 * lvl, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+  osc.connect(g); g.connect(masterGain);
+  osc.start(now); osc.stop(now + 0.2);
+
+  const len = Math.floor(audioCtx.sampleRate * 0.16);
+  const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = buf;
+  const bp = audioCtx.createBiquadFilter();
+  bp.type = 'bandpass'; bp.frequency.value = 1850; bp.Q.value = 2.4;
+  const ng = audioCtx.createGain();
+  ng.gain.setValueAtTime(0.28 * lvl, now);
+  ng.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+  noise.connect(bp); bp.connect(ng); ng.connect(masterGain);
+  noise.start(now);
+}
+
 function triggerExhaustPop() {
   if (!state.audioEnabled || !audioCtx) return;
   try {
@@ -1097,12 +1118,7 @@ function stepPhysics(dt) {
   car.speed = vForward;
   car.speedKmh = Math.abs(vForward) * 3.6;
 
-  const steerAttack = rawSteer !== 0 ? (5.2 / (1 + absSpeed * 0.02)) : 10.5;
-  car.steerInput += (rawSteer - car.steerInput) * Math.min(1, dt * steerAttack);
-  const curvedSteer = Math.sign(car.steerInput) * (0.65 * Math.abs(car.steerInput) + 0.35 * car.steerInput * car.steerInput);
-  const maxLockAtSpeed = CONFIG.maxSteerAngle / (1 + Math.pow(absSpeed / 23.0, 1.45));
-  const slipRatioYaw = absSpeed > 8 ? Math.max(-0.22, Math.min(0.22, -Math.atan2(vLeft, Math.abs(vForward)) * 0.3)) : 0;
-  car.steerAngle = curvedSteer * maxLockAtSpeed + (rawSteer === 0 ? slipRatioYaw : 0);
+  car.steerAngle = computeSteeringAngle(car, state, CONFIG, dt, vForward, vLeft, absSpeed);
 
   const trackInfo = sampleTrackClosest(car.x, car.z, car.trackT);
   car.trackT = trackInfo.t; car.y = trackInfo.y;
@@ -1207,19 +1223,25 @@ function stepPhysics(dt) {
   car.vz = newVForward * nCos - newVLeft * nSin;
   car.x += car.vx * dt; car.z += car.vz * dt;
 
-  const barrierLimit = halfW + CONFIG.shoulderWidth + 0.15;
   const postInfo = sampleTrackClosest(car.x, car.z, car.trackT);
-  if (Math.abs(postInfo.lateral) > barrierLimit) {
-    const sign = Math.sign(postInfo.lateral);
-    car.x = postInfo.centerX + postInfo.right.x * sign * barrierLimit;
-    car.z = postInfo.centerZ + postInfo.right.z * sign * barrierLimit;
-    const vOut = car.vx * postInfo.right.x * sign + car.vz * postInfo.right.z * sign;
-    if (vOut > 0) {
-      car.vx -= postInfo.right.x * sign * vOut * 1.25;
-      car.vz -= postInfo.right.z * sign * vOut * 1.25;
-      car.vx *= 0.88; car.vz *= 0.88;
+  if (state.collisionCooldown > 0) state.collisionCooldown -= dt;
+  resolveAllCollisions(car, aiCars, state, CONFIG, postInfo, {
+    onImpact(intensity, contactPos, normalVec) {
+      state.impactShake = Math.max(state.impactShake, intensity);
+      state.impactFlash = Math.max(state.impactFlash, intensity);
+      if (particleFX) {
+        particleFX.emitSparks(
+          new THREE.Vector3(contactPos.x, contactPos.y, contactPos.z),
+          new THREE.Vector3(normalVec.x, normalVec.y, normalVec.z),
+          Math.round(8 + intensity * 18)
+        );
+      }
+      if (state.collisionCooldown <= 0) {
+        state.collisionCooldown = 0.11;
+        triggerCollisionSound(intensity);
+      }
     }
-  }
+  });
 
   car.longG += (Math.max(-2.4, Math.min(2.4, aLong / CONFIG.gravity)) - car.longG) * Math.min(1, dt * 10);
   car.latG += (Math.max(-2.6, Math.min(2.6, -(aLat / CONFIG.gravity))) - car.latG) * Math.min(1, dt * 10);
@@ -1272,7 +1294,10 @@ function updateCamera(dt) {
   const speedShake = car.speedKmh > 110 ? (Math.random() - 0.5) * 0.025 * speedRatio : 0;
   const kerbShake = car.onKerb && car.speedKmh > 20 ? (Math.random() - 0.5) * 0.055 : 0;
   const offroadShake = !car.onRoad && car.speedKmh > 15 ? (Math.random() - 0.5) * 0.085 : 0;
-  const shake = speedShake + kerbShake + offroadShake;
+  state.impactShake = Math.max(0, state.impactShake - dt * 4.5);
+  state.impactFlash = Math.max(0, state.impactFlash - dt * 3.8);
+  const impactJitter = state.impactShake > 0.01 ? (Math.random() - 0.5) * 0.24 * state.impactShake : 0;
+  const shake = speedShake + kerbShake + offroadShake + impactJitter;
 
   const velHeading = Math.hypot(car.vx, car.vz) > 8 ? Math.atan2(car.vx, car.vz) : car.heading;
   let diff = velHeading - car.heading;
@@ -1448,7 +1473,7 @@ document.getElementById('drive-hint').addEventListener('click', markInteracted);
 document.querySelectorAll('#paint-swatches .swatch').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('#paint-swatches .swatch').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active'); bodyPaintMat.color.set(btn.dataset.color);
+    btn.classList.add('active'); bodyPaintMat.color.set(btn.dataset.color); if (carMatRig) carMatRig.setPaintColor(btn.dataset.color);
   });
 });
 
@@ -1469,33 +1494,21 @@ document.getElementById('traffic-off').addEventListener('click', () => {
   document.getElementById('traffic-off').classList.add('active'); document.getElementById('traffic-on').classList.remove('active');
 });
 
-// True Multi-Touch Pointer-Captured Pedals (hold Gas + Steer simultaneously with ZERO drops!)
-function bindMultiTouch(id, keyName) {
-  const el = document.getElementById(id);
-  const activePointers = new Set();
-  const update = () => {
-    const down = activePointers.size > 0;
-    state.keys[keyName] = down ? 1 : 0;
-    el.classList.toggle('pressed', down);
-  };
-  el.addEventListener('pointerdown', e => {
-    e.preventDefault(); markInteracted();
-    try { el.setPointerCapture(e.pointerId); } catch (err) {}
-    activePointers.add(e.pointerId); update();
-  });
-  const release = e => {
-    e.preventDefault();
-    activePointers.delete(e.pointerId); update();
-  };
-  el.addEventListener('pointerup', release);
-  el.addEventListener('pointercancel', release);
-  el.addEventListener('lostpointercapture', release);
+initTouchControls(state, markInteracted);
+
+function setSteerMode(mode) {
+  state.steerMode = mode;
+  const useArrows = mode === 'arrows';
+  document.body.classList.toggle('steer-buttons', useArrows);
+  const sBtn = document.getElementById('steer-mode-slider');
+  const aBtn = document.getElementById('steer-mode-arrows');
+  if (sBtn) sBtn.classList.toggle('active', !useArrows);
+  if (aBtn) aBtn.classList.toggle('active', useArrows);
 }
-bindMultiTouch('t-left', 'left');
-bindMultiTouch('t-right', 'right');
-bindMultiTouch('t-gas', 'throttle');
-bindMultiTouch('t-brake', 'brake');
-bindMultiTouch('t-hb', 'handbrake');
+const sModeSlider = document.getElementById('steer-mode-slider');
+const sModeArrows = document.getElementById('steer-mode-arrows');
+if (sModeSlider) sModeSlider.addEventListener('click', () => setSteerMode('slider'));
+if (sModeArrows) sModeArrows.addEventListener('click', () => setSteerMode('arrows'));
 
 if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
   setTouchVisible(true);
@@ -1504,7 +1517,7 @@ if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
 window.addEventListener('resize', () => {
   const w = window.innerWidth, h = window.innerHeight;
   camera.aspect = w / h; camera.updateProjectionMatrix();
-  renderer.setSize(w, h); composer.setSize(w, h);
+  renderer.setSize(w, h); postFX.resize(w, h);
 });
 
 // =========================================================================
@@ -1553,12 +1566,47 @@ function updateVisuals(dt) {
     streakGeo.attributes.position.needsUpdate = true;
   }
 
-  if (oceanWater) oceanWater.material.uniforms.time.value += dt * 0.55;
+  _carWorldTmp.set(car.x, car.y, car.z);
+  const wetness = state.wetWeather ? 0.92 : 0.0;
 
-  const p = HDR_PRESETS[state.timeMode];
-  sunLight.position.set(car.x + p.sunPos[0] * 0.65, car.y + p.sunPos[1] * 0.65, car.z + p.sunPos[2] * 0.65);
-  sunLight.target.position.set(car.x, car.y, car.z);
-  sunLight.target.updateMatrixWorld();
+  if (roadUniforms) updateRoadUniforms(roadUniforms, dt, wetness, car.speedKmh);
+  if (hyperSky) hyperSky.update(dt, state.timeMode, _sunDirVec, camera.position);
+  if (hyperOcean) hyperOcean.update(dt, _sunDirVec, state.timeMode, camera.position);
+  if (hyperFoliage) hyperFoliage.update(dt);
+  if (hyperArch) hyperArch.update(dt, state.currentLapTime, car.speedKmh);
+  if (hyperLighting) hyperLighting.update(dt, _carWorldTmp, sunLight, _sunDirVec, state.timeMode, state.headlightsOn);
+  if (carMatRig) carMatRig.update(dt, _carWorldTmp, Math.max(car.brake, car.handbrake), car.speedKmh, true);
+
+  if (particleFX) {
+    if ((car.rearSlip > 0.34 || (!car.onRoad && car.speedKmh > 25)) && Math.abs(car.speed) > 4) {
+      const sinH = Math.sin(car.heading), cosH = Math.cos(car.heading);
+      const wheelV = new THREE.Vector3(-car.vx * 0.15, 0.7, -car.vz * 0.15);
+      [-0.86, 0.86].forEach(wx => {
+        const pW = new THREE.Vector3(car.x + wx * cosH - 1.32 * sinH, car.y + 0.12, car.z - wx * sinH - 1.32 * cosH);
+        if (state.wetWeather && car.onRoad) particleFX.emitWetSpray(pW, wheelV, Math.min(1, car.speedKmh / 180));
+        else particleFX.emitTireSmoke(pW, wheelV, Math.min(1, car.rearSlip));
+      });
+    } else if (state.wetWeather && car.speedKmh > 65) {
+      const sinH = Math.sin(car.heading), cosH = Math.cos(car.heading);
+      const wheelV = new THREE.Vector3(-car.vx * 0.2, 1.0, -car.vz * 0.2);
+      [-0.86, 0.86].forEach(wx => {
+        const pW = new THREE.Vector3(car.x + wx * cosH - 1.35 * sinH, car.y + 0.15, car.z - wx * sinH - 1.35 * cosH);
+        particleFX.emitWetSpray(pW, wheelV, Math.min(1, car.speedKmh / 200));
+      });
+    }
+    particleFX.update(dt, car, wetness, camera.position);
+  }
+
+  _sunWorldTmp.copy(camera.position).addScaledVector(_sunDirVec, 800).project(camera);
+  _sunScreenPos.set(_sunWorldTmp.x * 0.5 + 0.5, _sunWorldTmp.y * 0.5 + 0.5);
+  postFX.update(dt, {
+    speedKmh: car.speedKmh,
+    inTunnel: state.inTunnel,
+    impactFlash: state.impactFlash,
+    sunScreenPos: _sunScreenPos,
+    bloomEnabled: state.bloomEnabled,
+    presetIndex: state.timeMode
+  });
 
   if (state.wetWeather) {
     rainLines.position.set(car.x, car.y, car.z);
@@ -1634,11 +1682,7 @@ function updateVisuals(dt) {
       ai.mesh.rotation.x = -Math.asin(Math.max(-0.35, Math.min(0.35, tan.y)));
       ai.wheels.forEach(w => { w.obj.rotation.x = w.baseX - ai.wheelSpin; });
 
-      if (distP < 2.9 && distP > 0.01) {
-        const nx = dxP / distP, nz = dzP / distP;
-        car.x += nx * (2.9 - distP); car.z += nz * (2.9 - distP);
-        car.vx = car.vx * 0.65 + nx * 6; car.vz = car.vz * 0.65 + nz * 6;
-      }
+      // Exact 2D OBB SAT car-to-car collision handled at 120Hz in stepPhysics
     });
   }
 

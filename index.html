@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>APEX GT — Photorealistic 3D Driving Simulator</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,7 +16,7 @@
 }
 </script>
 <style>
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: none; }
 
   html, body {
     width: 100%;
@@ -331,6 +331,84 @@
     border-radius: 12px;
   }
 
+
+  /* Smooth Analog Touch Steering Slider (Real Racing / CarX feel) */
+  #steer-slider {
+    position: relative;
+    width: 176px;
+    height: 64px;
+    border-radius: 18px;
+    background: rgba(12, 16, 24, 0.58);
+    border: 1.5px solid rgba(255, 255, 255, 0.22);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    touch-action: none;
+    cursor: pointer;
+  }
+  #steer-slider.active { border-color: rgba(255,255,255,0.68); background: rgba(16, 22, 34, 0.72); }
+  .steer-track-line {
+    position: absolute;
+    left: 14px; right: 14px; top: 50%;
+    height: 4px; transform: translateY(-50%);
+    background: rgba(255,255,255,0.14);
+    border-radius: 99px;
+    pointer-events: none;
+  }
+  .steer-center-tick {
+    position: absolute;
+    left: 50%; top: 14px; bottom: 14px;
+    width: 2px; transform: translateX(-50%);
+    background: rgba(255,255,255,0.34);
+    pointer-events: none;
+  }
+  #steer-fill-l {
+    position: absolute;
+    right: 50%; top: 50%;
+    height: 4px; width: 0%;
+    transform: translateY(-50%);
+    background: linear-gradient(270deg, #ef4444, #f97316);
+    border-radius: 99px 0 0 99px;
+    pointer-events: none;
+  }
+  #steer-fill-r {
+    position: absolute;
+    left: 50%; top: 50%;
+    height: 4px; width: 0%;
+    transform: translateY(-50%);
+    background: linear-gradient(90deg, #ef4444, #f97316);
+    border-radius: 0 99px 99px 0;
+    pointer-events: none;
+  }
+  #steer-thumb {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 44px; height: 44px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffffff, #cbd5e1);
+    border: 2px solid rgba(239, 68, 68, 0.85);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+    pointer-events: none;
+    transition: left 0.03s linear;
+  }
+  .steer-chev-l, .steer-chev-r {
+    position: absolute;
+    top: 50%; transform: translateY(-50%);
+    font-size: 12px; font-weight: 900;
+    color: rgba(255,255,255,0.42);
+    pointer-events: none;
+  }
+  .steer-chev-l { left: 10px; }
+  .steer-chev-r { right: 10px; }
+  body.steer-buttons #steer-slider { display: none; }
+  body:not(.steer-buttons) #touch-arrows { display: none; }
+  #touch-arrows { display: flex; gap: 10px; }
+  #settings-drawer, #settings-drawer * { touch-action: pan-y; }
+
   /* Drive Hint */
   #drive-hint {
     position: fixed;
@@ -457,8 +535,19 @@
 
 <!-- Multi-Touch Ergonomic Pedals & Steering -->
 <div id="touch-left">
-  <button class="pad-btn" id="t-left">◀</button>
-  <button class="pad-btn" id="t-right">▶</button>
+  <div id="steer-slider" aria-label="Analog Steering">
+    <div class="steer-track-line"></div>
+    <div class="steer-center-tick"></div>
+    <div id="steer-fill-l"></div>
+    <div id="steer-fill-r"></div>
+    <span class="steer-chev-l">◀</span>
+    <span class="steer-chev-r">▶</span>
+    <div id="steer-thumb"></div>
+  </div>
+  <div id="touch-arrows">
+    <button class="pad-btn" id="t-left">◀</button>
+    <button class="pad-btn" id="t-right">▶</button>
+  </div>
 </div>
 <div id="touch-right">
   <button class="pad-btn hb" id="t-hb">HBK</button>
@@ -490,6 +579,14 @@
     <div class="seg-group">
       <button class="seg-btn" id="pad-on">SHOW</button>
       <button class="seg-btn active" id="pad-off">HIDE</button>
+    </div>
+  </div>
+
+  <div class="setting-row">
+    <div><div class="setting-label">Touch Steering Mode</div><div class="setting-sub">Smooth analog slider or arrow buttons</div></div>
+    <div class="seg-group">
+      <button class="seg-btn active" id="steer-mode-slider">SLIDER</button>
+      <button class="seg-btn" id="steer-mode-arrows">ARROWS</button>
     </div>
   </div>
 
